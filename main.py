@@ -15,7 +15,13 @@ ENTRY = (
 
 OUTPUT_PATH = "/output/entry.txt"
 
+# The competition gate, as named constants so the checks below read
+# directly off the brief: UTF-8 text of MIN_CHARS..MAX_CHARS
+# characters, exactly EXPECTED_SENTENCES sentences, on a single line.
+MIN_CHARS = 1
 MAX_CHARS = 280
+EXPECTED_SENTENCES = 2
+TERMINAL_PUNCTUATION = ".!?"
 
 
 def count_sentences(text: str) -> int:
@@ -28,7 +34,7 @@ def count_sentences(text: str) -> int:
     """
     count = 0
     for i, ch in enumerate(text):
-        if ch not in ".!?":
+        if ch not in TERMINAL_PUNCTUATION:
             continue
         rest = text[i + 1:]
         if not rest or (rest[0] == " " and len(rest) > 1 and rest[1].isupper()):
@@ -36,19 +42,39 @@ def count_sentences(text: str) -> int:
     return count
 
 
-def validate(text: str) -> None:
-    """Raise ValueError unless text passes the competition gate.
+def gate_errors(text: str) -> list[str]:
+    """Return every gate violation found in text, as readable messages.
 
-    The gate wants UTF-8 text of 1 to 280 characters, not only white
-    space; the brief wants exactly two sentences.
+    An empty list means the text passes the whole gate: real content
+    of MIN_CHARS..MAX_CHARS characters, no line breaks, and exactly
+    EXPECTED_SENTENCES sentences with the last one ending in a full
+    stop. Collecting the violations (instead of raising on the first
+    one) lets a caller report all problems at once.
     """
     if not text or not text.strip():
-        raise ValueError("entry is empty or only white space")
-    if len(text) > MAX_CHARS:
-        raise ValueError(f"entry is {len(text)} characters, over the {MAX_CHARS} limit")
+        return ["entry is empty or only white space"]
+    errors: list[str] = []
+    if "\n" in text or "\r" in text:
+        errors.append("entry must be a single line, with no line breaks")
+    if not MIN_CHARS <= len(text) <= MAX_CHARS:
+        errors.append(
+            f"entry is {len(text)} characters, outside the "
+            f"{MIN_CHARS}..{MAX_CHARS} limit"
+        )
     sentences = count_sentences(text)
-    if sentences != 2 or not text.endswith("."):
-        raise ValueError(f"entry must be exactly two sentences, found {sentences}")
+    if sentences != EXPECTED_SENTENCES or not text.endswith("."):
+        errors.append(
+            f"entry must be exactly {EXPECTED_SENTENCES} sentences, "
+            f"found {sentences}"
+        )
+    return errors
+
+
+def validate(text: str) -> None:
+    """Raise ValueError unless text passes the competition gate."""
+    errors = gate_errors(text)
+    if errors:
+        raise ValueError("; ".join(errors))
 
 
 def write_entry(path: str, text: str) -> None:
